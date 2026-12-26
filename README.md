@@ -51,6 +51,12 @@ Outputs:
 - Portable app bundle: `dist\DeskBridge\DeskBridge.exe`
 - Windows installer: `installer\Output\DeskBridge-Setup-1.1.0.exe`
 
+### Publishing Future Releases Automatically (GitHub Actions)
+Push any `v*.*.*` tag — or run the 1-command release helper — and GitHub Actions automatically builds `DeskBridge-Setup-<version>.exe`, generates `SHA256SUMS.txt`, and publishes the GitHub Release:
+```powershell
+.\installer\Release.ps1 1.1.1
+```
+
 ---
 
 ## Run From Source (Developer Mode)

@@ -1,5 +1,7 @@
 #define MyAppName "DeskBridge"
-#define MyAppVersion "1.1.0"
+#ifndef MyAppVersion
+  #define MyAppVersion "1.1.0"
+#endif
 #define MyAppPublisher "DeskBridge Contributors"
 #define MyAppURL "https://github.com/sufi0900/deskbridge"
 #define MyAppExeName "DeskBridge.exe"
