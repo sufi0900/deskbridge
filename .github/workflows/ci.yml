@@ -27,4 +27,4 @@ jobs:
       - name: Syntax check & backend tests
         run: |
           python -m compileall -q companion tests
-          pytest tests -q --ignore=tests/browser_voice_e2e.py --ignore=tests/mobile-browser-check.py
+          python -m pytest tests -q --ignore=tests/browser_voice_e2e.py --ignore=tests/mobile-browser-check.py

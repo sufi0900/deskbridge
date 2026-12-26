@@ -64,7 +64,7 @@ jobs:
         shell: pwsh
         run: |
           python -m compileall -q companion
-          pytest tests/test_extension_install.py tests/test_preflight.py tests/test_pairing.py -q
+          python -m pytest tests/test_extension_install.py tests/test_preflight.py tests/test_pairing.py -q
 
       - name: Generate Windows icon
         shell: pwsh
