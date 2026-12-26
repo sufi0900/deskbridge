@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "PC Assistant - Phone Attachments",
+  "name": "DeskBridge - Phone Attachments",
   "version": "0.3.20",
   "description": "Selected website voice actions, observable outcomes, and phone attachment menu control.",
   "permissions": [
@@ -10,7 +10,7 @@
     "storage"
   ],
   "action": {
-    "default_title": "PC Assistant website settings",
+    "default_title": "DeskBridge website settings",
     "default_popup": "popup.html"
   },
   "background": {

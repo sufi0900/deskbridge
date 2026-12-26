@@ -1,15 +1,17 @@
-# PC Assistant
+# DeskBridge
 
-Control your Windows PC privately from your Android phone (or local browser) — including mouse & keyboard input, approved file transfers, app window controls, a dedicated browser, and **direct phone-to-PC website attachments & voice controls** (e.g., send photos/files straight from your phone into ChatGPT, Gemini, or WhatsApp Web on your PC).
+**Private phone-to-PC remote control and browser attachment bridge for Windows.**
 
-> **Local-first & private by design:** PC Assistant listens on `127.0.0.1:8765` only — no third-party cloud relay sees your screen, files, or sessions. Remote phone access uses your own private **Tailscale** HTTPS network (`tailscale serve`).
+Control your Windows PC privately from your Android phone (or local browser) — including touchpad & keyboard input, approved file & APK transfers, app window controls, a dedicated browser, and **direct phone-to-PC website attachments & voice controls** (e.g., send photos or files straight from your phone into ChatGPT, Gemini, or WhatsApp Web on your PC).
+
+> **Local-first & private by design:** DeskBridge listens on `127.0.0.1:8765` only — no third-party cloud relay sees your screen, files, or sessions. Remote phone access uses your own private **Tailscale** HTTPS network (`tailscale serve`).
 
 ---
 
 ## Features
 
 - **Secure Device Pairing:** Single-use 8-digit pairing codes (5-minute expiry), explicit PC approval, per-device tools permission, and instant revocation.
-- **Desktop Control:** Touchpad/mouse gestures, keyboard input, and app window management.
+- **Desktop Remote Control:** Touchpad/mouse gestures, keyboard input, and app window management.
 - **File Transfers & APK Handoff:** Browse approved folders, upload/download files, and transfer Android APKs (up to 256 MiB).
 - **Phone-to-PC Chrome Attachments (`chrome-extension/`):** Click "Add file" on supported PC websites (like ChatGPT) and choose **From phone** to pick a file directly from your Android gallery and attach it automatically.
 - **Direct Website Voice Controls:** Control website microphone capture, mute/unmute, finish, and cancel from your phone without creating duplicate local recordings.
@@ -30,8 +32,8 @@ Control your Windows PC privately from your Android phone (or local browser) —
 
 ### 1. Clone or Download
 ```powershell
-git clone https://github.com/YOUR_USERNAME/pc-assistant.git
-cd pc-assistant
+git clone https://github.com/sufi0900/deskbridge.git
+cd deskbridge
 ```
 
 ### 2. Run One-Time Setup
@@ -40,7 +42,7 @@ Creates a private `.venv` and a user-protected data folder at `%LOCALAPPDATA%\PC
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Setup.ps1
 ```
 
-### 3. Start PC Assistant
+### 3. Start DeskBridge
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Start.ps1
 ```
@@ -84,7 +86,7 @@ To enable file/app/website tools (required for phone-to-PC attachments) on a pai
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File .\Install-Chrome-Bridge.ps1
    ```
-4. Visit a website (e.g., ChatGPT), click the **PC Assistant** toolbar icon → **Enable this website**, and reload the tab.
+4. Visit a website (e.g., ChatGPT), click the **DeskBridge** toolbar icon → **Enable this website**, and reload the tab.
 5. Verify local readiness anytime:
    ```powershell
    .\Test-Readiness.ps1
