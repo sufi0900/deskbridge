@@ -20,9 +20,10 @@ Write-Host 'Installing runtime and build dependencies...'
 & $py -m pip install -r requirements.txt -r requirements-build.txt
 if ($LASTEXITCODE -ne 0) { throw 'Dependency install failed.' }
 
-Write-Host 'Generating Windows .ico asset...'
+Write-Host 'Generating Windows .ico asset & PE version metadata...'
 & $py installer\make_icon.py
-if ($LASTEXITCODE -ne 0) { throw 'Icon generation failed.' }
+& $py installer\make_version_info.py
+if ($LASTEXITCODE -ne 0) { throw 'Icon/metadata generation failed.' }
 
 Write-Host 'Running PyInstaller...'
 & $py -m PyInstaller --noconfirm --clean installer\deskbridge.spec

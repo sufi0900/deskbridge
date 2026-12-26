@@ -66,9 +66,11 @@ jobs:
           python -m compileall -q companion
           python -m pytest tests/test_extension_install.py tests/test_preflight.py tests/test_pairing.py -q
 
-      - name: Generate Windows icon
+      - name: Generate Windows icon & PE version metadata
         shell: pwsh
-        run: python installer/make_icon.py
+        run: |
+          python installer/make_icon.py
+          python installer/make_version_info.py
 
       - name: Bundle DeskBridge with PyInstaller
         shell: pwsh

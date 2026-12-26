@@ -1,5 +1,6 @@
-"""DeskBridge Windows System Tray application & Control Panel."""
+"""DeskBridge Windows System Tray application & Modern Control Panel."""
 import argparse
+import ctypes
 import json
 import os
 from pathlib import Path
@@ -16,34 +17,66 @@ import urllib.request
 import webbrowser
 
 import tkinter as tk
-from tkinter import filedialog, messagebox, simpledialog
+from tkinter import filedialog, messagebox
 
 from PIL import Image, ImageDraw
 import pystray
 import uvicorn
 
 from companion.app import create_app
-from companion.install_extension import prepare_install
+from companion.install_extension import extension_ids, prepare_install
 from companion.paths import APP_VERSION, GITHUB_REPO, default_data_dir, install_root, is_frozen, resource_root
+from companion.preflight import collect as collect_readiness
 
 HOST = '127.0.0.1'
 PORT = 8765
 BASE_URL = f'http://{HOST}:{PORT}'
+WEBSITE_URL = 'https://deskbridge-web.vercel.app'
 RUN_REG_PATH = r'Software\Microsoft\Windows\CurrentVersion\Run'
 RUN_REG_NAME = 'DeskBridge'
 
-# Palette matching DeskBridge web dashboard
-BG = '#101116'
-CARD = '#181a22'
-CARD_ALT = '#1f222d'
-BORDER = '#2a2e3d'
-TEXT = '#f2f4f8'
-MUTED = '#98a0b3'
-ACCENT = '#a78bfa'
-ACCENT_DARK = '#7c5dfa'
-GREEN = '#34d399'
-RED = '#f87171'
-AMBER = '#fbbf24'
+# DeskBridge Hardware-Editorial Dark Palette (matches deskbridge-web)
+BG = '#090B0E'
+SIDEBAR = '#0D1016'
+CARD = '#11141B'
+CARD_ALT = '#171C26'
+BORDER = '#222938'
+TEXT = '#F4F6FA'
+MUTED = '#94A0B8'
+SUBTLE = '#647087'
+LIME = '#B5F26B'
+LIME_HOVER = '#C8F78E'
+CYAN = '#38BDF8'
+CYAN_HOVER = '#7DD3FC'
+AMBER = '#F59E0B'
+RED = '#F87171'
+RED_HOVER = '#FCA5A5'
+
+
+def _enable_high_dpi() -> None:
+    if os.name != 'nt':
+        return
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)  # Per-Monitor DPI Aware
+    except Exception:
+        try:
+            ctypes.windll.user32.SetProcessDPIAware()
+        except Exception:
+            pass
+
+
+def _enable_dark_titlebar(window: tk.Tk) -> None:
+    if os.name != 'nt':
+        return
+    try:
+        window.update()
+        hwnd = ctypes.windll.user32.GetParent(window.winfo_id())
+        val = ctypes.c_int(1)
+        # DWMWA_USE_IMMERSIVE_DARK_MODE (20 on Win11 / Win10 20H1+, 19 on older Win10)
+        for attr in (20, 19):
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(val), ctypes.sizeof(val))
+    except Exception:
+        pass
 
 
 def _parse_version(tag: str) -> tuple[int, ...]:
@@ -122,18 +155,18 @@ def _set_startup_enabled(enable: bool) -> None:
 
 
 def _load_tray_icon() -> Image.Image:
-    for rel in ('apps/web/public/icon-192.png', 'apps/web/out/icon-192.png'):
+    for rel in ('assets/deskbridge.ico', 'apps/web/public/icon-192.png', 'apps/web/out/icon-192.png'):
         candidate = resource_root() / rel
         if candidate.is_file():
             try:
                 return Image.open(candidate).convert('RGBA').resize((64, 64))
             except Exception:
                 pass
-    img = Image.new('RGBA', (64, 64), (16, 17, 22, 255))
+    img = Image.new('RGBA', (64, 64), (9, 11, 14, 255))
     draw = ImageDraw.Draw(img)
-    draw.rounded_rectangle((4, 4, 60, 60), radius=14, fill=(167, 139, 250, 255))
-    draw.rounded_rectangle((14, 14, 50, 50), radius=8, fill=(16, 17, 22, 255))
-    draw.ellipse((24, 24, 40, 40), fill=(167, 139, 250, 255))
+    draw.rounded_rectangle((4, 4, 60, 60), radius=14, fill=(181, 242, 107, 255))
+    draw.rounded_rectangle((14, 14, 50, 50), radius=8, fill=(9, 11, 14, 255))
+    draw.ellipse((24, 24, 40, 40), fill=(181, 242, 107, 255))
     return img
 
 
@@ -194,7 +227,7 @@ class ServerController:
             if self.last_error:
                 return False, self.last_error
             if self.check_health(timeout=0.5):
-                return True, 'Online'
+                return True, 'Online on 127.0.0.1:8765'
             time.sleep(0.15)
         return False, self.last_error or 'Timed out waiting for local server on port 8765.'
 
@@ -240,11 +273,21 @@ class ServerController:
         except Exception:
             return {}
 
+    def read_registered_extensions(self) -> list[str]:
+        cfg = self.data_dir / 'chrome-extension.json'
+        if not cfg.is_file():
+            return []
+        try:
+            return extension_ids(json.loads(cfg.read_text(encoding='utf-8')))
+        except Exception:
+            return []
+
 
 class DeskBridgeApp:
-    """Main Tkinter Control Panel + System Tray coordinator."""
+    """Modern High-DPI Windows Control Panel + System Tray coordinator."""
 
     def __init__(self, data_dir: Path, start_minimized: bool = False):
+        _enable_high_dpi()
         self.data_dir = data_dir
         self.start_minimized = start_minimized
         self.controller = ServerController(data_dir)
@@ -254,18 +297,21 @@ class DeskBridgeApp:
 
         self.active_code: str | None = None
         self.code_expires_at: float = 0.0
-        self.auto_enable_tools_var: tk.BooleanVar | None = None
-        self.startup_var: tk.BooleanVar | None = None
+        self.active_tab = 'overview'
+        self.nav_buttons: dict[str, tk.Button] = {}
+        self.views: dict[str, tk.Frame] = {}
 
         self.root = tk.Tk()
         self.root.title(f'DeskBridge v{APP_VERSION}')
         self.root.configure(bg=BG)
-        self.root.geometry('580x680')
-        self.root.minsize(520, 600)
+        self.root.geometry('840x610')
+        self.root.minsize(760, 540)
         self.root.protocol('WM_DELETE_WINDOW', self.hide_window)
 
         self._set_window_icon()
+        _enable_dark_titlebar(self.root)
         self._build_ui()
+        self._select_tab('overview')
 
     def _set_window_icon(self) -> None:
         try:
@@ -275,21 +321,26 @@ class DeskBridgeApp:
         except Exception:
             pass
 
-    def _btn(self, parent, text, command, primary=False, danger=False, small=False):
-        bg = ACCENT if primary else (RED if danger else CARD_ALT)
-        fg = '#101116' if (primary or danger) else TEXT
-        active_bg = ACCENT_DARK if primary else ('#ef4444' if danger else '#2c3142')
-        pad_x = 10 if small else 14
-        pad_y = 4 if small else 7
-        font = ('Segoe UI', 9, 'bold') if (primary or small) else ('Segoe UI', 9)
-        return tk.Button(
+    def _btn(self, parent, text, command, variant='secondary', small=False):
+        styles = {
+            'primary': (LIME, BG, LIME_HOVER, BG),
+            'cyan': (CYAN, BG, CYAN_HOVER, BG),
+            'danger': (RED, BG, RED_HOVER, BG),
+            'secondary': (CARD_ALT, TEXT, '#232A3A', TEXT),
+            'ghost': (CARD, MUTED, CARD_ALT, TEXT),
+        }
+        bg, fg, hover_bg, hover_fg = styles.get(variant, styles['secondary'])
+        pad_x = 12 if small else 16
+        pad_y = 5 if small else 8
+        font = ('Segoe UI Semibold', 9) if small else ('Segoe UI Semibold', 10)
+        b = tk.Button(
             parent,
             text=text,
             command=command,
             bg=bg,
             fg=fg,
-            activebackground=active_bg,
-            activeforeground=TEXT if not primary else '#101116',
+            activebackground=hover_bg,
+            activeforeground=hover_fg,
             relief='flat',
             bd=0,
             padx=pad_x,
@@ -297,92 +348,287 @@ class DeskBridgeApp:
             cursor='hand2',
             font=font,
         )
+        b.bind('<Enter>', lambda _e: b.configure(bg=hover_bg, fg=hover_fg))
+        b.bind('<Leave>', lambda _e: b.configure(bg=bg, fg=fg))
+        return b
 
-    def _card(self, parent, title: str):
-        frame = tk.Frame(parent, bg=CARD, highlightbackground=BORDER, highlightthickness=1, padx=14, pady=12)
-        frame.pack(fill='x', pady=(0, 10))
-        tk.Label(frame, text=title, bg=CARD, fg=ACCENT, font=('Segoe UI', 9, 'bold')).pack(anchor='w', pady=(0, 8))
+    def _card(self, parent, title: str | None = None, subtitle: str | None = None):
+        frame = tk.Frame(parent, bg=CARD, highlightbackground=BORDER, highlightthickness=1, padx=18, pady=15)
+        frame.pack(fill='x', pady=(0, 12))
+        if title:
+            tk.Label(frame, text=title, bg=CARD, fg=TEXT, font=('Segoe UI Semibold', 11)).pack(anchor='w')
+        if subtitle:
+            tk.Label(frame, text=subtitle, bg=CARD, fg=MUTED, font=('Segoe UI', 9), wraplength=540, justify='left').pack(
+                anchor='w', pady=(2, 10)
+            )
+        elif title:
+            tk.Frame(frame, bg=CARD, height=8).pack()
         return frame
 
     def _build_ui(self) -> None:
-        outer = tk.Frame(self.root, bg=BG, padx=18, pady=16)
-        outer.pack(fill='both', expand=True)
+        shell = tk.Frame(self.root, bg=BG)
+        shell.pack(fill='both', expand=True)
 
-        # Header
-        header = tk.Frame(outer, bg=BG)
-        header.pack(fill='x', pady=(0, 12))
-        left = tk.Frame(header, bg=BG)
-        left.pack(side='left', fill='x', expand=True)
-        tk.Label(left, text='DeskBridge', bg=BG, fg=TEXT, font=('Segoe UI', 18, 'bold')).pack(anchor='w')
-        self.status_lbl = tk.Label(left, text='● Starting local server…', bg=BG, fg=AMBER, font=('Segoe UI', 9))
-        self.status_lbl.pack(anchor='w')
+        # Left Navigation Sidebar
+        sidebar = tk.Frame(shell, bg=SIDEBAR, width=215, highlightbackground=BORDER, highlightthickness=1)
+        sidebar.pack(side='left', fill='y')
+        sidebar.pack_propagate(False)
 
-        right = tk.Frame(header, bg=BG)
-        right.pack(side='right')
-        self._btn(right, 'Open Dashboard', self.open_dashboard, primary=True).pack(side='left', padx=(0, 6))
-        self._btn(right, 'Check Updates', self.check_updates).pack(side='left')
+        brand_box = tk.Frame(sidebar, bg=SIDEBAR, padx=18, pady=20)
+        brand_box.pack(fill='x')
+        title_row = tk.Frame(brand_box, bg=SIDEBAR)
+        title_row.pack(anchor='w')
+        tk.Label(title_row, text='Desk', bg=SIDEBAR, fg=TEXT, font=('Segoe UI Bold', 17)).pack(side='left')
+        tk.Label(title_row, text='Bridge', bg=SIDEBAR, fg=LIME, font=('Segoe UI Bold', 17)).pack(side='left')
+        tk.Label(brand_box, text=f'v{APP_VERSION} • Local-First', bg=SIDEBAR, fg=SUBTLE, font=('Consolas', 8)).pack(
+            anchor='w', pady=(2, 0)
+        )
 
-        # Connection card
-        conn_card = self._card(outer, 'CONNECTION')
-        row1 = tk.Frame(conn_card, bg=CARD)
-        row1.pack(fill='x', pady=(0, 6))
-        tk.Label(row1, text='Local PC:', bg=CARD, fg=MUTED, width=12, anchor='w', font=('Segoe UI', 9)).pack(side='left')
-        tk.Label(row1, text=BASE_URL, bg=CARD, fg=TEXT, font=('Consolas', 10)).pack(side='left', fill='x', expand=True)
-        self._btn(row1, 'Copy', lambda: self._copy(BASE_URL, 'Local URL copied.'), small=True).pack(side='right')
+        # Live status pill in sidebar
+        self.status_pill = tk.Frame(sidebar, bg=CARD, highlightbackground=BORDER, highlightthickness=1, padx=10, pady=8)
+        self.status_pill.pack(fill='x', padx=14, pady=(0, 16))
+        self.status_dot = tk.Label(self.status_pill, text='●', bg=CARD, fg=AMBER, font=('Segoe UI', 10))
+        self.status_dot.pack(side='left')
+        self.status_lbl = tk.Label(self.status_pill, text='Starting…', bg=CARD, fg=MUTED, font=('Segoe UI', 9))
+        self.status_lbl.pack(side='left', padx=(6, 0))
 
-        row2 = tk.Frame(conn_card, bg=CARD)
-        row2.pack(fill='x')
-        tk.Label(row2, text='Phone HTTPS:', bg=CARD, fg=MUTED, width=12, anchor='w', font=('Segoe UI', 9)).pack(side='left')
-        self.phone_url_lbl = tk.Label(row2, text='Not configured (Tailscale)', bg=CARD, fg=MUTED, font=('Consolas', 9))
+        # Nav items
+        nav_items = [
+            ('overview', 'Overview'),
+            ('pairing', 'Pairing & Devices'),
+            ('chrome', 'Chrome Bridge'),
+            ('settings', 'Diagnostics & Settings'),
+        ]
+        nav_wrap = tk.Frame(sidebar, bg=SIDEBAR, padx=12)
+        nav_wrap.pack(fill='x')
+        for key, label in nav_items:
+            btn = tk.Button(
+                nav_wrap,
+                text=f'  {label}',
+                anchor='w',
+                command=lambda k=key: self._select_tab(k),
+                bg=SIDEBAR,
+                fg=MUTED,
+                activebackground=CARD_ALT,
+                activeforeground=TEXT,
+                relief='flat',
+                bd=0,
+                padx=10,
+                pady=9,
+                cursor='hand2',
+                font=('Segoe UI Semibold', 10),
+            )
+            btn.pack(fill='x', pady=2)
+            self.nav_buttons[key] = btn
+
+        # Sidebar bottom links
+        side_footer = tk.Frame(sidebar, bg=SIDEBAR, padx=14, pady=16)
+        side_footer.pack(side='bottom', fill='x')
+        self._btn(side_footer, 'Open Dashboard', self.open_dashboard, variant='primary', small=True).pack(
+            fill='x', pady=(0, 6)
+        )
+        self._btn(side_footer, 'Help & Troubleshooting', lambda: webbrowser.open(f'{WEBSITE_URL}/troubleshooting'), variant='secondary', small=True).pack(
+            fill='x', pady=(0, 6)
+        )
+        self._btn(side_footer, 'Quit DeskBridge', self.quit_app, variant='ghost', small=True).pack(fill='x')
+
+        # Main Workspace Area
+        right_shell = tk.Frame(shell, bg=BG)
+        right_shell.pack(side='left', fill='both', expand=True)
+
+        self.content_area = tk.Frame(right_shell, bg=BG, padx=24, pady=20)
+        self.content_area.pack(fill='both', expand=True)
+
+        # Toast bar at bottom of workspace
+        toast_bar = tk.Frame(right_shell, bg=SIDEBAR, highlightbackground=BORDER, highlightthickness=1, padx=20, pady=8)
+        toast_bar.pack(side='bottom', fill='x')
+        self.toast_lbl = tk.Label(
+            toast_bar,
+            text='Tip: Closing this window keeps DeskBridge running quietly in your Windows System Tray.',
+            bg=SIDEBAR,
+            fg=MUTED,
+            font=('Segoe UI', 8),
+        )
+        self.toast_lbl.pack(side='left')
+
+        self._build_overview_view()
+        self._build_pairing_view()
+        self._build_chrome_view()
+        self._build_settings_view()
+
+    def _select_tab(self, key: str) -> None:
+        self.active_tab = key
+        for k, frame in self.views.items():
+            if k == key:
+                frame.pack(fill='both', expand=True)
+            else:
+                frame.pack_forget()
+        for k, btn in self.nav_buttons.items():
+            if k == key:
+                btn.configure(bg=CARD_ALT, fg=LIME)
+            else:
+                btn.configure(bg=SIDEBAR, fg=MUTED)
+        self._refresh_phone_url()
+        self.refresh_state()
+
+    def _build_overview_view(self) -> None:
+        v = tk.Frame(self.content_area, bg=BG)
+        self.views['overview'] = v
+
+        tk.Label(v, text='Overview', bg=BG, fg=TEXT, font=('Segoe UI Bold', 18)).pack(anchor='w')
+        tk.Label(
+            v,
+            text='Your private phone-to-PC bridge is bound strictly to loopback — no third-party cloud relay.',
+            bg=BG,
+            fg=MUTED,
+            font=('Segoe UI', 9),
+        ).pack(anchor='w', pady=(2, 16))
+
+        # Endpoints Card
+        conn = self._card(v, 'Connection Endpoints', 'Open the local URL on this PC, or the Tailscale HTTPS URL in Android Chrome.')
+
+        r1 = tk.Frame(conn, bg=CARD_ALT, padx=12, pady=9)
+        r1.pack(fill='x', pady=(0, 8))
+        tk.Label(r1, text='LOCAL PC', bg=CARD_ALT, fg=SUBTLE, font=('Consolas', 8, 'bold'), width=11, anchor='w').pack(side='left')
+        tk.Label(r1, text=BASE_URL, bg=CARD_ALT, fg=TEXT, font=('Consolas', 10)).pack(side='left', fill='x', expand=True)
+        self._btn(r1, 'Copy', lambda: self._copy(BASE_URL, 'Local PC URL copied.'), small=True).pack(side='right')
+
+        r2 = tk.Frame(conn, bg=CARD_ALT, padx=12, pady=9)
+        r2.pack(fill='x')
+        tk.Label(r2, text='PHONE HTTPS', bg=CARD_ALT, fg=CYAN, font=('Consolas', 8, 'bold'), width=11, anchor='w').pack(side='left')
+        self.phone_url_lbl = tk.Label(r2, text='Not configured yet', bg=CARD_ALT, fg=MUTED, font=('Consolas', 9))
         self.phone_url_lbl.pack(side='left', fill='x', expand=True)
-        self._btn(row2, 'Copy', self.copy_phone_url, small=True).pack(side='right', padx=(4, 0))
-        self._btn(row2, 'Setup Tailscale', self.setup_tailscale, small=True).pack(side='right')
+        self._btn(r2, 'Copy', self.copy_phone_url, small=True).pack(side='right', padx=(6, 0))
+        self._btn(r2, 'Setup Tailscale', self.setup_tailscale, variant='cyan', small=True).pack(side='right')
 
-        # Pairing card
-        pair_card = self._card(outer, 'PAIR NEW DEVICE')
-        pair_top = tk.Frame(pair_card, bg=CARD)
-        pair_top.pack(fill='x')
-        self._btn(pair_top, 'Generate 8-Digit Code', self.generate_code, primary=True).pack(side='left')
-        self.code_lbl = tk.Label(pair_top, text='— — — — — — — —', bg=CARD, fg=TEXT, font=('Consolas', 15, 'bold'))
-        self.code_lbl.pack(side='left', padx=14)
-        self.code_timer_lbl = tk.Label(pair_top, text='', bg=CARD, fg=MUTED, font=('Segoe UI', 9))
+        # Quick Actions Card
+        qa = self._card(v, 'Quick Actions', 'Common tasks without touching PowerShell.')
+        row = tk.Frame(qa, bg=CARD)
+        row.pack(fill='x')
+        self._btn(row, 'Generate Pairing Code', self._quick_generate_code, variant='primary').pack(side='left', padx=(0, 8))
+        self._btn(row, 'Grant Folder Access', self.grant_folder).pack(side='left', padx=(0, 8))
+        self._btn(row, 'Check Updates', self.check_updates).pack(side='left')
+
+        # Summary stats card
+        summary = self._card(v, 'System Summary')
+        self.summary_lbl = tk.Label(
+            summary,
+            text='Loading paired devices & Chrome extension status…',
+            bg=CARD,
+            fg=MUTED,
+            font=('Segoe UI', 9),
+            justify='left',
+        )
+        self.summary_lbl.pack(anchor='w')
+
+    def _build_pairing_view(self) -> None:
+        v = tk.Frame(self.content_area, bg=BG)
+        self.views['pairing'] = v
+
+        tk.Label(v, text='Pairing & Devices', bg=BG, fg=TEXT, font=('Segoe UI Bold', 18)).pack(anchor='w')
+        tk.Label(
+            v,
+            text='Generate a single-use 8-digit code, keep the phone waiting screen open, and click Approve.',
+            bg=BG,
+            fg=MUTED,
+            font=('Segoe UI', 9),
+        ).pack(anchor='w', pady=(2, 16))
+
+        # Pairing generator card
+        pc = self._card(v, 'Pair a New Browser or Android Phone')
+        top = tk.Frame(pc, bg=CARD)
+        top.pack(fill='x')
+        self._btn(top, 'Generate 8-Digit Code', self.generate_code, variant='primary').pack(side='left')
+        self.code_lbl = tk.Label(top, text='— — — —   — — — —', bg=CARD, fg=TEXT, font=('Consolas', 17, 'bold'))
+        self.code_lbl.pack(side='left', padx=16)
+        self.code_timer_lbl = tk.Label(top, text='', bg=CARD, fg=AMBER, font=('Consolas', 9))
         self.code_timer_lbl.pack(side='right')
 
         self.auto_enable_tools_var = tk.BooleanVar(value=True)
         tk.Checkbutton(
-            pair_card,
-            text='Automatically enable Tools permission on approve (needed for files & phone-to-Chrome attachments)',
+            pc,
+            text='Auto-enable Tools permission on Approve (required for files & phone-to-Chrome attachments)',
             variable=self.auto_enable_tools_var,
             bg=CARD,
             fg=MUTED,
             selectcolor=CARD_ALT,
             activebackground=CARD,
             activeforeground=TEXT,
-            font=('Segoe UI', 8),
-        ).pack(anchor='w', pady=(8, 4))
+            font=('Segoe UI', 9),
+        ).pack(anchor='w', pady=(10, 4))
 
-        self.pending_frame = tk.Frame(pair_card, bg=CARD)
-        self.pending_frame.pack(fill='x', pady=(4, 0))
+        self.pending_frame = tk.Frame(pc, bg=CARD)
+        self.pending_frame.pack(fill='x', pady=(6, 0))
 
         # Paired devices card
-        dev_card = self._card(outer, 'PAIRED DEVICES')
-        self.devices_frame = tk.Frame(dev_card, bg=CARD)
+        dc = self._card(v, 'Active Paired Devices')
+        self.devices_frame = tk.Frame(dc, bg=CARD)
         self.devices_frame.pack(fill='x')
 
-        # Tools & Settings card
-        tools_card = self._card(outer, 'CHROME BRIDGE & SETTINGS')
-        btn_row = tk.Frame(tools_card, bg=CARD)
-        btn_row.pack(fill='x', pady=(0, 8))
-        self._btn(btn_row, 'Register Chrome Extension', self.register_chrome_bridge).pack(side='left', padx=(0, 6))
-        self._btn(btn_row, 'Grant Folder Access', self.grant_folder).pack(side='left', padx=(0, 6))
-        self._btn(btn_row, 'Open Data Folder', self.open_data_folder).pack(side='left')
+    def _build_chrome_view(self) -> None:
+        v = tk.Frame(self.content_area, bg=BG)
+        self.views['chrome'] = v
 
-        bottom_opts = tk.Frame(tools_card, bg=CARD)
-        bottom_opts.pack(fill='x')
+        tk.Label(v, text='Chrome Attachment Bridge', bg=BG, fg=TEXT, font=('Segoe UI Bold', 18)).pack(anchor='w')
+        tk.Label(
+            v,
+            text='Attach photos & files directly from Android into ChatGPT, Gemini, and other websites in PC Chrome.',
+            bg=BG,
+            fg=MUTED,
+            font=('Segoe UI', 9),
+        ).pack(anchor='w', pady=(2, 16))
+
+        steps = self._card(
+            v,
+            'Step 1 — Load the Unpacked Extension in Chrome',
+            'Open chrome://extensions in Google Chrome, enable Developer mode, click "Load unpacked", and select the chrome-extension folder.',
+        )
+        self._btn(steps, 'Open chrome-extension Folder', self.open_extension_folder, variant='secondary').pack(anchor='w')
+
+        reg = self._card(
+            v,
+            'Step 2 — Register Your 32-Letter Extension ID',
+            'Paste the 32-letter ID shown on the DeskBridge extension card in chrome://extensions and click Register.',
+        )
+        entry_row = tk.Frame(reg, bg=CARD)
+        entry_row.pack(fill='x')
+        self.ext_id_var = tk.StringVar()
+        entry = tk.Entry(
+            entry_row,
+            textvariable=self.ext_id_var,
+            bg=BG,
+            fg=TEXT,
+            insertbackground=LIME,
+            relief='flat',
+            highlightbackground=BORDER,
+            highlightcolor=LIME,
+            highlightthickness=1,
+            font=('Consolas', 10),
+        )
+        entry.pack(side='left', fill='x', expand=True, ipady=7, padx=(0, 8))
+        self._btn(entry_row, 'Register Bridge', self.register_chrome_bridge, variant='primary').pack(side='right')
+
+        self.ext_status_lbl = tk.Label(reg, text='', bg=CARD, fg=MUTED, font=('Consolas', 9), justify='left')
+        self.ext_status_lbl.pack(anchor='w', pady=(10, 0))
+
+    def _build_settings_view(self) -> None:
+        v = tk.Frame(self.content_area, bg=BG)
+        self.views['settings'] = v
+
+        tk.Label(v, text='Diagnostics & Settings', bg=BG, fg=TEXT, font=('Segoe UI Bold', 18)).pack(anchor='w')
+        tk.Label(
+            v,
+            text='Configure Windows startup, inspect local data, and verify system readiness.',
+            bg=BG,
+            fg=MUTED,
+            font=('Segoe UI', 9),
+        ).pack(anchor='w', pady=(2, 16))
+
+        prefs = self._card(v, 'Windows Preferences')
         self.startup_var = tk.BooleanVar(value=_is_startup_enabled())
         tk.Checkbutton(
-            bottom_opts,
-            text='Start DeskBridge automatically when Windows starts (minimized to tray)',
+            prefs,
+            text='Start DeskBridge automatically when Windows starts (minimized to system tray)',
             variable=self.startup_var,
             command=self.toggle_startup,
             bg=CARD,
@@ -391,20 +637,24 @@ class DeskBridgeApp:
             activebackground=CARD,
             activeforeground=TEXT,
             font=('Segoe UI', 9),
-        ).pack(side='left')
+        ).pack(anchor='w', pady=(0, 10))
 
-        # Footer
-        footer = tk.Frame(outer, bg=BG)
-        footer.pack(fill='x', pady=(4, 0))
-        self.toast_lbl = tk.Label(
-            footer,
-            text='Closing this window keeps DeskBridge running in the system tray.',
-            bg=BG,
+        btn_row = tk.Frame(prefs, bg=CARD)
+        btn_row.pack(fill='x')
+        self._btn(btn_row, 'Open Data Folder', self.open_data_folder).pack(side='left', padx=(0, 8))
+        self._btn(btn_row, 'Check for Updates', self.check_updates).pack(side='left', padx=(0, 8))
+        self._btn(btn_row, 'Run Readiness Check', self.run_readiness_check, variant='cyan').pack(side='left')
+
+        diag = self._card(v, 'Local Readiness Diagnostics')
+        self.diag_frame = tk.Frame(diag, bg=CARD)
+        self.diag_frame.pack(fill='x')
+        tk.Label(
+            self.diag_frame,
+            text='Click "Run Readiness Check" above to inspect Companion, Tailscale, and Chrome Native Bridge status.',
+            bg=CARD,
             fg=MUTED,
-            font=('Segoe UI', 8),
-        )
-        self.toast_lbl.pack(side='left')
-        self._btn(footer, 'Quit DeskBridge', self.quit_app, danger=True, small=True).pack(side='right')
+            font=('Segoe UI', 9),
+        ).pack(anchor='w')
 
     def _toast(self, msg: str, color: str = MUTED) -> None:
         self.toast_lbl.configure(text=msg, fg=color)
@@ -413,7 +663,7 @@ class DeskBridgeApp:
         self.root.clipboard_clear()
         self.root.clipboard_append(value)
         self.root.update_idletasks()
-        self._toast(message, GREEN)
+        self._toast(message, LIME)
 
     def _refresh_phone_url(self) -> None:
         url = _phone_url_from_origins(_load_connection_origins(self.data_dir))
@@ -437,23 +687,36 @@ class DeskBridgeApp:
         if os.name == 'nt':
             os.startfile(str(self.data_dir))
 
+    def open_extension_folder(self) -> None:
+        ext_dir = install_root() / 'chrome-extension'
+        if not ext_dir.is_dir():
+            ext_dir = resource_root() / 'chrome-extension'
+        if ext_dir.is_dir() and os.name == 'nt':
+            os.startfile(str(ext_dir))
+            self._toast('Opened chrome-extension folder.', LIME)
+        else:
+            messagebox.showwarning('Folder Not Found', f'Could not locate chrome-extension folder at {ext_dir}', parent=self.root)
+
+    def _quick_generate_code(self) -> None:
+        self._select_tab('pairing')
+        self.generate_code()
+
     def generate_code(self) -> None:
         try:
             res = self.controller.owner_api('POST', 'code')
             code = res['code']
             self.active_code = code
             self.code_expires_at = time.time() + int(res.get('expires_in', 300))
-            self.code_lbl.configure(text=f'{code[:4]} {code[4:]}', fg=GREEN)
-            self._copy(code, f'Pairing code {code} copied! Enter it on your phone or browser.')
+            self.code_lbl.configure(text=f'{code[:4]}   {code[4:]}', fg=LIME)
+            self._copy(code, f'Pairing code {code} copied to clipboard! Enter it on your phone or browser.')
         except Exception as exc:
             messagebox.showerror('Pairing Code Error', str(exc), parent=self.root)
 
     def approve_request(self, req_id: str, name: str) -> None:
         try:
             self.controller.owner_api('POST', f'approve/{urllib.parse.quote(req_id, safe="")}')
-            self._toast(f'Approved "{name}"! Waiting for browser to claim session…', GREEN)
-            if self.auto_enable_tools_var and self.auto_enable_tools_var.get():
-                # Wait briefly for the phone browser to claim its session, then enable tools
+            self._toast(f'Approved "{name}"! Waiting for browser to claim session…', LIME)
+            if self.auto_enable_tools_var.get():
                 threading.Thread(target=self._auto_enable_tools_worker, args=(req_id,), daemon=True).start()
             self.refresh_state()
         except Exception as exc:
@@ -464,7 +727,7 @@ class DeskBridgeApp:
             time.sleep(0.5)
             try:
                 self.controller.owner_api('POST', f'tools-on/{urllib.parse.quote(device_id, safe="")}')
-                self.ui_queue.put(lambda: self._toast('Device claimed & Tools permission enabled!', GREEN))
+                self.ui_queue.put(lambda: self._toast('Device paired & Tools permission enabled!', LIME))
                 self.ui_queue.put(self.refresh_state)
                 return
             except Exception:
@@ -474,7 +737,7 @@ class DeskBridgeApp:
         action = 'tools-off' if currently_enabled else 'tools-on'
         try:
             self.controller.owner_api('POST', f'{action}/{urllib.parse.quote(device_id, safe="")}')
-            self._toast(f'Tools {"disabled" if currently_enabled else "enabled"} for device.', GREEN)
+            self._toast(f'Tools {"disabled" if currently_enabled else "enabled"} for device.', LIME)
             self.refresh_state()
         except Exception as exc:
             messagebox.showerror('Tools Permission Error', str(exc), parent=self.root)
@@ -495,7 +758,7 @@ class DeskBridgeApp:
             return
         try:
             self.controller.owner_api('POST', 'grant', {'path': folder})
-            self._toast(f'Granted folder: {folder}', GREEN)
+            self._toast(f'Granted folder: {folder}', LIME)
         except Exception as exc:
             messagebox.showerror('Grant Folder Failed', str(exc), parent=self.root)
 
@@ -515,7 +778,7 @@ class DeskBridgeApp:
                 raise RuntimeError('Please sign in to Tailscale on this PC first.')
             dns = (state.get('Self', {}).get('DNSName') or '').rstrip('.')
             if not dns:
-                raise RuntimeError('Tailscale MagicDNS hostname is unavailable.')
+                raise RuntimeError('Tailscale MagicDNS hostname is unavailable. Enable MagicDNS in your Tailscale Admin Console.')
             origins = [f'http://{HOST}:{PORT}', f'http://localhost:{PORT}', f'https://{dns}']
             self.data_dir.mkdir(parents=True, exist_ok=True)
             (self.data_dir / 'connection.json').write_text(json.dumps({'origins': origins}, indent=2), encoding='utf-8')
@@ -531,11 +794,11 @@ class DeskBridgeApp:
             self._refresh_phone_url()
             ok, msg = self.controller.restart()
             if ok:
-                self._toast(f'Private HTTPS ready: https://{dns}', GREEN)
+                self._toast(f'Private HTTPS ready: https://{dns}', LIME)
                 messagebox.showinfo(
                     'Tailscale Private Access Ready',
-                    f'Open this URL on your Android phone (with Tailscale ON):\n\nhttps://{dns}\n\n'
-                    'Then click "Generate 8-Digit Code" to pair your phone.',
+                    f'Open this URL in Chrome on your Android phone (with Tailscale ON):\n\nhttps://{dns}\n\n'
+                    'Then generate an 8-digit code in Pairing & Devices.',
                     parent=self.root,
                 )
             else:
@@ -550,28 +813,13 @@ class DeskBridgeApp:
             messagebox.showerror('Tailscale Setup Error', str(exc), parent=self.root)
 
     def register_chrome_bridge(self) -> None:
-        ext_dir = install_root() / 'chrome-extension'
-        if not ext_dir.is_dir():
-            ext_dir = resource_root() / 'chrome-extension'
-        if ext_dir.is_dir() and os.name == 'nt':
-            if messagebox.askyesno(
-                'Chrome Extension Bridge',
-                'Step 1: Open chrome://extensions in Chrome, enable Developer mode, click "Load unpacked", and select the chrome-extension folder.\n\n'
-                'Open the chrome-extension folder now?',
-                parent=self.root,
-            ):
-                os.startfile(str(ext_dir))
-
-        ext_id = simpledialog.askstring(
-            'Register Chrome Extension',
-            'Paste the 32-letter Extension ID shown in chrome://extensions:',
-            parent=self.root,
-        )
-        if not ext_id:
-            return
-        ext_id = ext_id.strip()
+        ext_id = self.ext_id_var.get().strip()
         if not re.fullmatch(r'[a-p]{32}', ext_id):
-            messagebox.showerror('Invalid Extension ID', 'Chrome extension IDs are exactly 32 lowercase letters (a–p).', parent=self.root)
+            messagebox.showerror(
+                'Invalid Extension ID',
+                'Chrome extension IDs are exactly 32 lowercase letters (a–p).\nCopy the ID shown on chrome://extensions.',
+                parent=self.root,
+            )
             return
         try:
             import winreg
@@ -581,21 +829,42 @@ class DeskBridgeApp:
                 r'Software\Google\Chrome\NativeMessagingHosts\com.pcassistant.attachments',
             ) as key:
                 winreg.SetValueEx(key, '', 0, winreg.REG_SZ, str(manifest))
-            self._toast('Chrome native bridge registered!', GREEN)
+            self.ext_id_var.set('')
+            self._toast('Chrome native bridge registered successfully!', LIME)
+            self.refresh_state()
             messagebox.showinfo(
                 'Chrome Bridge Registered',
                 'DeskBridge Chrome Native Host is now registered!\n\n'
-                'Reload your website tab (e.g. ChatGPT), click the DeskBridge toolbar icon to enable that site, and reload once more.',
+                '1. Visit a website (like ChatGPT).\n'
+                '2. Click the DeskBridge toolbar icon -> Enable this website.\n'
+                '3. Reload that website tab once.',
                 parent=self.root,
             )
         except Exception as exc:
             messagebox.showerror('Registration Failed', str(exc), parent=self.root)
 
+    def run_readiness_check(self) -> None:
+        for child in self.diag_frame.winfo_children():
+            child.destroy()
+        try:
+            report = collect_readiness(install_root(), self.data_dir)
+            for item in report.get('checks', []):
+                st = item.get('status', 'pending')
+                color = LIME if st == 'pass' else (RED if st == 'fail' else AMBER)
+                row = tk.Frame(self.diag_frame, bg=CARD)
+                row.pack(fill='x', pady=2)
+                tk.Label(row, text=st.upper(), bg=CARD, fg=color, font=('Consolas', 8, 'bold'), width=8, anchor='w').pack(side='left')
+                tk.Label(row, text=item.get('check', ''), bg=CARD, fg=TEXT, font=('Consolas', 8), width=22, anchor='w').pack(side='left')
+                tk.Label(row, text=item.get('message', ''), bg=CARD, fg=MUTED, font=('Segoe UI', 8), anchor='w').pack(side='left', fill='x', expand=True)
+            self._toast('Readiness diagnostics updated.', LIME)
+        except Exception as exc:
+            tk.Label(self.diag_frame, text=f'Diagnostics error: {exc}', bg=CARD, fg=RED, font=('Segoe UI', 9)).pack(anchor='w')
+
     def toggle_startup(self) -> None:
         try:
-            enabled = bool(self.startup_var.get()) if self.startup_var else False
+            enabled = bool(self.startup_var.get())
             _set_startup_enabled(enabled)
-            self._toast('Start on Windows login enabled.' if enabled else 'Start on Windows login disabled.', GREEN)
+            self._toast('Start on Windows login enabled.' if enabled else 'Start on Windows login disabled.', LIME)
         except Exception as exc:
             messagebox.showerror('Startup Setting Failed', str(exc), parent=self.root)
 
@@ -630,56 +899,89 @@ class DeskBridgeApp:
     def refresh_state(self) -> None:
         if self.quitting:
             return
-        # Update pairing code countdown
         if self.active_code:
             rem = int(self.code_expires_at - time.time())
             if rem > 0:
-                self.code_timer_lbl.configure(text=f'Expires in {rem // 60}:{rem % 60:02d}', fg=MUTED)
+                self.code_timer_lbl.configure(text=f'Expires in {rem // 60}:{rem % 60:02d}', fg=AMBER)
             else:
                 self.active_code = None
-                self.code_lbl.configure(text='— — — — — — — —', fg=MUTED)
-                self.code_timer_lbl.configure(text='Expired', fg=AMBER)
+                self.code_lbl.configure(text='— — — —   — — — —', fg=SUBTLE)
+                self.code_timer_lbl.configure(text='Expired', fg=RED)
 
         if not self.root.winfo_viewable():
             return
 
-        # Pending requests
-        for child in self.pending_frame.winfo_children():
-            child.destroy()
+        # Chrome extension status
+        ids = self.controller.read_registered_extensions()
+        if ids:
+            self.ext_status_lbl.configure(text=f'Registered Extension IDs ({len(ids)}): ' + ', '.join(ids), fg=LIME)
+        else:
+            self.ext_status_lbl.configure(text='No Chrome extension ID registered yet.', fg=MUTED)
+
+        # Pending requests & Paired devices
+        active_devs = []
         try:
             pending = self.controller.owner_api('GET', 'requests')
+            for child in self.pending_frame.winfo_children():
+                child.destroy()
             if pending:
-                tk.Label(self.pending_frame, text='Pending approval:', bg=CARD, fg=AMBER, font=('Segoe UI', 9, 'bold')).pack(anchor='w', pady=(2, 4))
+                tk.Label(self.pending_frame, text='Pending Approval:', bg=CARD, fg=AMBER, font=('Segoe UI Semibold', 9)).pack(
+                    anchor='w', pady=(4, 4)
+                )
                 for req in pending:
-                    row = tk.Frame(self.pending_frame, bg=CARD_ALT, padx=10, pady=6)
+                    row = tk.Frame(self.pending_frame, bg=CARD_ALT, padx=12, pady=8)
                     row.pack(fill='x', pady=2)
                     tk.Label(row, text=f"{req['name']}  ({req['id'][:10]}…)", bg=CARD_ALT, fg=TEXT, font=('Segoe UI', 9)).pack(side='left')
-                    self._btn(row, 'Approve', lambda r=req: self.approve_request(r['id'], r['name']), primary=True, small=True).pack(side='right')
+                    self._btn(row, 'Approve', lambda r=req: self.approve_request(r['id'], r['name']), variant='primary', small=True).pack(
+                        side='right'
+                    )
+
+            active_devs = [d for d in self.controller.owner_api('GET', 'devices') if not d.get('revoked')]
+            perms = self.controller.read_tool_permissions()
+            for child in self.devices_frame.winfo_children():
+                child.destroy()
+            if not active_devs:
+                tk.Label(self.devices_frame, text='No paired devices yet. Generate an 8-digit code above to pair.', bg=CARD, fg=MUTED, font=('Segoe UI', 9)).pack(
+                    anchor='w'
+                )
+            else:
+                for dev in active_devs[:6]:
+                    did = dev['id']
+                    enabled = perms.get(did, False)
+                    row = tk.Frame(self.devices_frame, bg=CARD_ALT, padx=12, pady=8)
+                    row.pack(fill='x', pady=3)
+                    tk.Label(row, text=f"{dev['name']}  ({did[:8]}…)", bg=CARD_ALT, fg=TEXT, font=('Segoe UI Semibold', 9)).pack(side='left')
+                    self._btn(row, 'Revoke', lambda d=dev: self.revoke_device(d['id'], d['name']), variant='danger', small=True).pack(
+                        side='right', padx=(6, 0)
+                    )
+                    self._btn(
+                        row,
+                        'Tools OFF' if enabled else 'Tools ON',
+                        lambda d=did, e=enabled: self.toggle_tools(d, e),
+                        variant='secondary',
+                        small=True,
+                    ).pack(side='right', padx=(6, 0))
+                    tk.Label(
+                        row,
+                        text='TOOLS ON' if enabled else 'TOOLS OFF',
+                        bg=CARD_ALT,
+                        fg=LIME if enabled else SUBTLE,
+                        font=('Consolas', 8, 'bold'),
+                    ).pack(side='right', padx=8)
         except Exception:
             pass
 
-        # Paired devices
-        for child in self.devices_frame.winfo_children():
-            child.destroy()
-        try:
-            devs = [d for d in self.controller.owner_api('GET', 'devices') if not d.get('revoked')]
-            perms = self.controller.read_tool_permissions()
-            if not devs:
-                tk.Label(self.devices_frame, text='No active paired devices yet.', bg=CARD, fg=MUTED, font=('Segoe UI', 9)).pack(anchor='w')
-            else:
-                for dev in devs[:6]:
-                    did = dev['id']
-                    enabled = perms.get(did, False)
-                    row = tk.Frame(self.devices_frame, bg=CARD_ALT, padx=10, pady=6)
-                    row.pack(fill='x', pady=2)
-                    badge = 'Tools: ON' if enabled else 'Tools: OFF'
-                    badge_fg = GREEN if enabled else MUTED
-                    tk.Label(row, text=f"{dev['name']}  ({did[:8]}…)", bg=CARD_ALT, fg=TEXT, font=('Segoe UI', 9)).pack(side='left')
-                    self._btn(row, 'Revoke', lambda d=dev: self.revoke_device(d['id'], d['name']), danger=True, small=True).pack(side='right', padx=(6, 0))
-                    self._btn(row, 'Tools OFF' if enabled else 'Tools ON', lambda d=did, e=enabled: self.toggle_tools(d, e), small=True).pack(side='right', padx=(6, 0))
-                    tk.Label(row, text=badge, bg=CARD_ALT, fg=badge_fg, font=('Segoe UI', 8, 'bold')).pack(side='right', padx=6)
-        except Exception:
-            tk.Label(self.devices_frame, text='Waiting for local server…', bg=CARD, fg=MUTED, font=('Segoe UI', 9)).pack(anchor='w')
+        # Update overview summary
+        phone_url = _phone_url_from_origins(_load_connection_origins(self.data_dir))
+        self.summary_lbl.configure(
+            text=(
+                f'Active paired devices: {len(active_devs)}   •   '
+                f'Tailscale HTTPS: {"Configured" if phone_url else "Not configured"}   •   '
+                f'Chrome Bridge IDs: {len(ids)}\n'
+                f'Data folder: {self.data_dir}'
+            ),
+            fg=MUTED,
+        )
 
     def show_window(self) -> None:
         self.root.deiconify()
@@ -703,7 +1005,7 @@ class DeskBridgeApp:
         def _on_code(icon, item):
             def _do():
                 self.show_window()
-                self.generate_code()
+                self._quick_generate_code()
             self.ui_queue.put(_do)
 
         def _on_update(icon, item):
@@ -763,10 +1065,14 @@ class DeskBridgeApp:
             ok, msg = self.controller.start()
             def _update_status():
                 if ok:
-                    self.status_lbl.configure(text=f'● {msg}  •  v{APP_VERSION}', fg=GREEN)
+                    self.status_dot.configure(fg=LIME)
+                    self.status_lbl.configure(text='Online (:8765)', fg=TEXT)
+                    self._toast(msg, LIME)
                     self.refresh_state()
                 else:
-                    self.status_lbl.configure(text=f'● Error: {msg}', fg=RED)
+                    self.status_dot.configure(fg=RED)
+                    self.status_lbl.configure(text='Error', fg=RED)
+                    self._toast(f'Startup error: {msg}', RED)
             self.ui_queue.put(_update_status)
 
         threading.Thread(target=_boot, daemon=True).start()

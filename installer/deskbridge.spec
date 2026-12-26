@@ -4,6 +4,7 @@ from pathlib import Path
 
 ROOT = Path(SPECPATH).resolve().parent
 ICON = ROOT / 'assets' / 'deskbridge.ico'
+VERSION_FILE = ROOT / 'installer' / 'version_info.txt'
 
 hiddenimports = [
     'uvicorn.logging',
@@ -89,6 +90,7 @@ tray_exe = EXE(
     upx=False,
     console=False,
     icon=str(ICON) if ICON.is_file() else None,
+    version=str(VERSION_FILE) if VERSION_FILE.is_file() else None,
 )
 
 native_pyz = PYZ(native_a.pure)
@@ -104,6 +106,7 @@ native_exe = EXE(
     upx=False,
     console=True,
     icon=str(ICON) if ICON.is_file() else None,
+    version=str(VERSION_FILE) if VERSION_FILE.is_file() else None,
 )
 
 coll = COLLECT(
