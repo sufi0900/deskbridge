@@ -1,0 +1,26 @@
+{
+  "release": "3.18",
+  "backend": {
+    "passed": 98,
+    "skipped": 0
+  },
+  "ui_scripts": 20,
+  "typecheck": "passed",
+  "static_export": "passed",
+  "mobile_browser": "passed with mocked transport",
+  "new_regressions": [
+    "profile focus handoff",
+    "background profile exclusion",
+    "session-scoped documents",
+    "additive extension identities",
+    "preserved native key",
+    "native origin enforcement",
+    "multiple hidden attachment inputs",
+    "paired Cancel and Submit dictation",
+    "missing encoder recovery guidance",
+    "voice setup visibility"
+  ],
+  "windows_powershell_execution": "not available",
+  "live_windows_android": "pending",
+  "signed_in_websites": "pending"
+}

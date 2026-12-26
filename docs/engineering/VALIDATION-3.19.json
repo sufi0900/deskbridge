@@ -1,0 +1,52 @@
+{
+  "release": "3.19",
+  "backend": {
+    "command": "python3 -m pytest -q",
+    "passed": 103,
+    "skipped": 1
+  },
+  "ui": {
+    "command": "npm run test:ui",
+    "checks": 22,
+    "status": "passed"
+  },
+  "build": {
+    "command": "npm run build",
+    "status": "passed"
+  },
+  "chromium_audio": {
+    "command": "PYTHONPATH=. PC_ASSISTANT_TEST_CHROMIUM=/path/to/chromium python3 tests/browser_voice_e2e.py",
+    "status": "passed",
+    "source": "Chromium fake microphone on a local website",
+    "verified": [
+      "Existing website MediaStream reused",
+      "Recording timer after capture acknowledgement",
+      "Pause mutes owned track",
+      "Paused preview decodes",
+      "Resume restores owned track",
+      "Final Opus archive includes both segments",
+      "Compact archive under 100 KB for the short test"
+    ]
+  },
+  "manual_acceptance": {
+    "status": "pending",
+    "checks": [
+      "Windows AudioRelay and WASAPI drivers",
+      "Signed-in ChatGPT dictation, finish and send",
+      "Gemini Web Speech fallback",
+      "WhatsApp native voice pause and send",
+      "Two real Chrome profiles",
+      "Physical Android phone",
+      "Website pipelines with cloned tracks"
+    ]
+  },
+  "flow": {
+    "browser_to_spool": "passed in Chromium audio test",
+    "phone_to_api": "passed in authenticated API tests",
+    "profile_and_document_guards": "passed",
+    "fragment_order_and_deduplication": "passed",
+    "spool_to_playable_archive": "passed",
+    "keyboard_target_reset": "passed",
+    "attachment_native_navigation": "passed in UI tests; real website acceptance pending"
+  }
+}

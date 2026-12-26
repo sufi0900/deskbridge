@@ -1,0 +1,15 @@
+# Mobile app and voice implementation path
+
+Mobile controls: Phase 2.3 adds selection/context-menu suppression on buttons and touchpad only, preserves typing-field editing, compact mobile layout, standalone manifest and 192/512 PNG icons. Android Chrome home-screen installation is the preferred first distribution route. A packaged Android application is a later option if foreground service/background capabilities become necessary. A PWA is not an APK and cannot lock Android system navigation.
+
+Voice remains Phase 4 after Phase 3 app/browser tools. Do not treat microphone transcription as completed PC control. The path is phone push-to-talk recording over the existing private HTTPS connection, a selected speech-to-text provider, editable transcript, typed action resolution, permission/control ownership check, execution, and result verification. Pakistani Urdu and English are target input languages. The existing Qwen/Ollama model interprets instructions; it is not by itself the speech-to-text provider.
+
+First voice acceptance scope: minimize the identified Chrome window, close the active Chrome tab, and open an allowed app. Multiple matching windows must prompt for clarification or use an explicitly selected target. Closing a window/app with unsaved work requires confirmation. Do not blindly press Alt+F4 on an unknown foreground app. Structured browser tooling should verify the chosen tab. Voice actions and manual controls must share the execution lock.
+
+For local mode, select and benchmark an optional local transcription model on the actual CPU/GPU without changing the working Ollama setup. Audio can be uploaded from the phone to the PC for transcription; a local model on Android is not required. For hosted mode, use an explicitly configured transcription API and disclose upload/cost. Never silently switch providers. Browser SpeechRecognition is a possible demo route but has limited availability and may use a remote recognition service; do not describe it as guaranteed local/offline.
+
+UI: explicit microphone button, permission handling, visible recording indicator, maximum recording duration, cancel, transcript correction, progress, verified result and stop. No always-listening or screen-off promise in the first PWA. Defaults delete raw audio after transcription; no audio/text secrets in audit metadata. Speech recognition quality and action safety require actual-device tests.
+
+Sequence: finish Phase 2 mobile acceptance; Phase 3 reliable file/app/browser adapters; Phase 4 speech + interchangeable model-backed tool execution. A limited push-to-talk demonstration can be introduced once the required Phase 3 tools exist, before broad multi-step automation. No delivery date is asserted.
+
+Sources: https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable ; https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/How_to/Create_a_standalone_app ; https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition ; https://developer.mozilla.org/en-US/docs/Web/API/Element/contextmenu_event

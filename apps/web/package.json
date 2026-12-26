@@ -1,0 +1,23 @@
+{
+  "name": "pc-assistant-dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "next build",
+    "dev": "next dev",
+    "typecheck": "tsc --noEmit",
+    "test:ui": "node ../../tests/file-explorer-ui.cjs && node ../../tests/tools-ui.cjs && node ../../tests/media-ui.cjs && node ../../tests/attachment-ui.cjs && node ../../tests/audio-ui.cjs && node ../../tests/extension-content-ui.cjs && node ../../tests/website-context-ui.cjs && node ../../tests/global-attachment-ui.cjs && node ../../tests/extension-native-queue.cjs && node ../../tests/remote-boundary-ui.cjs && node ../../tests/site-enabling.cjs && node ../../tests/direct-picker-ui.cjs && node ../../tests/composer-ui.cjs && node ../../tests/remote-attachment-ui.cjs && node ../../tests/browser-lifecycle.cjs && node ../../tests/fresh-input-selection.cjs && node ../../tests/website-adapters-ui.cjs && node ../../tests/attachment-fallback-ui.cjs && node ../../tests/keyboard-target-ui.cjs && node ../../tests/website-voice-direct-ui.cjs"
+  },
+  "dependencies": {
+    "next": "16.3.8",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.15.29",
+    "@types/react": "19.0.12",
+    "@types/react-dom": "19.0.4",
+    "jsdom": "^26.1.0",
+    "typescript": "5.8.3"
+  }
+}

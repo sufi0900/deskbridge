@@ -1,0 +1,16 @@
+{
+  "release": "3.17",
+  "stage": "5 readiness preparation",
+  "backend": {
+    "passed": 91,
+    "skipped": 0,
+    "real_local_browser": "passed"
+  },
+  "ui_scripts": 19,
+  "static_export": "passed",
+  "mobile_browser": "passed with mocked transport",
+  "windows_preflight": "fixture tested",
+  "live_windows_android": "pending",
+  "signed_in_websites": "pending",
+  "isolated_production_companion_readiness": "passed with real loopback health and bundled encoder"
+}

@@ -1,0 +1,39 @@
+{
+  "release": "3.14",
+  "stage": 2,
+  "browser_bridge_protocol": 2,
+  "backend": {
+    "passed": 81,
+    "skipped": 1
+  },
+  "ui_check_scripts": 16,
+  "typescript": "passed",
+  "production_export": "passed",
+  "mobile_rendering": "passed with mocked API and event transport",
+  "audio_encoding": "real bundled FFmpeg, simulated mono capture, playable Opus preview and saved files",
+  "long_recording": "six minutes, size below 2 MiB for deterministic fixture",
+  "coverage": [
+    "draft ownership",
+    "context handoff",
+    "save paused draft while another captures",
+    "restart recovery",
+    "partial segment recovery",
+    "unreadable partial preserved",
+    "capture overflow preserves committed audio",
+    "permission withdrawal",
+    "host error metadata",
+    "HTTP range preview",
+    "history pagination",
+    "wrong-target mobile resume rejected",
+    "stale target blocks capture before device opening",
+    "backend watchdog pauses without phone actions"
+  ],
+  "actual_windows_audio": "not verified",
+  "signed_in_website_actions": "not verified",
+  "actual_android_keyboard_file_picker_and_audio_playback": "not verified",
+  "remaining_stages": [
+    3,
+    4,
+    5
+  ]
+}

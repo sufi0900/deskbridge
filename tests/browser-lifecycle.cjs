@@ -1,0 +1,26 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert'),crypto=require('crypto');
+const events={},messages=[],notices=[],sessionStore={};let tab={id:1,url:'https://chatgpt.com/c/a'},focused=true,workerHandler,nativeReply;
+const event=name=>({addListener(fn){events[name]=fn}});
+const chrome={runtime:{id:'ext',onMessage:{addListener(fn){workerHandler=fn}},connectNative(){return {onMessage:{addListener(fn){nativeReply=fn}},onDisconnect:{addListener(){}},postMessage(message){messages.push(message);queueMicrotask(()=>nativeReply({protocol:2,accepted:true,boot:'backend',action:null}))},disconnect(){}}}},storage:{session:{get:async key=>({[key]:sessionStore[key]}),set:async values=>Object.assign(sessionStore,structuredClone(values))},local:{get:async()=>({sites:{'https://chatgpt.com/*':true}})}},permissions:{contains:async()=>true,onRemoved:event('permission')},tabs:{query:async()=>[tab],sendMessage:async(id,message)=>notices.push({id,message}),onActivated:event('activated'),onUpdated:event('updated'),onRemoved:event('removed'),onReplaced:event('replaced')},windows:{getLastFocused:async()=>({id:10,focused}),onFocusChanged:event('focus')}};
+const ctx={chrome,crypto:crypto.webcrypto,URL,structuredClone,queueMicrotask,setTimeout,clearTimeout,setInterval(){},btoa:s=>Buffer.from(s).toString('base64')};vm.createContext(ctx);vm.runInContext(fs.readFileSync(require('path').join(__dirname,'../chrome-extension/worker.js'),'utf8'),ctx);
+const flush=()=>new Promise(r=>setImmediate(r));
+const wait=()=>vm.runInContext('lifecycleChain',ctx);
+const send=(message,source=tab)=>new Promise(resolve=>workerHandler(message,{id:'ext',url:source.url,tab:{id:source.id},documentId:'document',frameId:0},resolve));
+(async()=>{
+ await wait();const first=messages.find(m=>m.op==='activate');assert.equal(first.tab,1);assert.equal(first.status,'enabled');
+ const context={op:'context',controls:[],focus:'0',status:'awaiting_input',epoch:first.epoch};
+ assert((await send(context)).accepted);
+ const before=messages.length;tab={id:2,url:'https://chatgpt.com/c/b'};events.activated();await wait();
+ const second=messages.filter(m=>m.op==='activate').at(-1);assert(second.epoch>first.epoch);
+ const old=await send(context,{id:1,url:'https://chatgpt.com/c/a'});assert.equal(old.activation.eligible,false);
+ assert.equal(messages.filter(m=>m.op==='context').length,1);
+ const handshake=await send(context);assert.equal(handshake.activation.epoch,second.epoch);
+ assert((await send({...context,epoch:second.epoch})).accepted);
+ tab={id:3,url:'https://example.com'};events.activated();await wait();assert.equal(messages.at(-1).status,'disabled');
+ focused=false;events.focus(-1);await wait();assert.equal(messages.at(-1).status,'unfocused');
+ focused=true;tab={id:2,url:'https://chatgpt.com/c/new'};events.focus(10);await wait();
+ const returned=messages.at(-1);assert(returned.epoch>second.epoch);assert.equal(returned.status,'enabled');
+ tab.url='https://chatgpt.com/c/changed';events.updated(2,{url:tab.url});await wait();assert(messages.at(-1).epoch>returned.epoch);
+ assert(notices.every(n=>n.message.op==='context-activation'));
+ console.log('Browser lifecycle passed: foreground authority, same-origin tabs, stale rejection, disabled sites, focus loss, and route invalidation.');
+})().catch(e=>{console.error(e);process.exitCode=1});

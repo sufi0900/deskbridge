@@ -1,0 +1,20 @@
+const fs=require('fs'),assert=require('assert'),{JSDOM}=require('../apps/web/node_modules/jsdom');
+const dom=new JSDOM('<form><textarea></textarea><button aria-label="Dictate"></button></form>',{url:'https://chatgpt.com/c/a',runScripts:'outside-only',pretendToBeVisual:true});
+const w=dom.window;let hasFocus=true,reports=[],ticks=[],listeners={},activation;
+const add=w.document.addEventListener.bind(w.document);w.document.addEventListener=(type,fn,...args)=>{(listeners[type]??=[]).push(fn);add(type,fn,...args)};
+w.document.hasFocus=()=>hasFocus;w.HTMLElement.prototype.getClientRects=()=>[{}];w.setInterval=fn=>ticks.push(fn);w.setTimeout=()=>0;
+w.chrome={runtime:{onMessage:{addListener(fn){activation=fn}},sendMessage(m,cb){reports.push(m);cb(m.epoch===null?{protocol:2,activation:{epoch:1,eligible:true}}:{protocol:2,accepted:true,action:null})}}};
+w.eval(fs.readFileSync(require('path').join(__dirname,'../chrome-extension/content.js'),'utf8'));
+const flush=()=>new Promise(r=>setImmediate(r));const field=w.document.querySelector('textarea');
+const pick=()=>listeners.pointerdown.forEach(fn=>fn({isTrusted:true,composedPath:()=>[field]}));
+(async()=>{
+ await flush();field.dispatchEvent(new w.FocusEvent('focusin',{bubbles:true}));ticks[0]();await flush();assert.equal(reports.at(-1).focus,'0');
+ pick();await flush();assert.notEqual(reports.at(-1).focus,'0');
+ hasFocus=false;w.dispatchEvent(new w.Event('blur'));await flush();assert.equal(reports.at(-1).focus,'0');
+ hasFocus=true;ticks[0]();await flush();assert.equal(reports.at(-1).focus,'0');
+ activation({op:'context-activation',epoch:2,eligible:true});await flush();assert.equal(reports.at(-1).focus,'0');
+ pick();await flush();assert.equal(reports.at(-1).epoch,2);assert.notEqual(reports.at(-1).focus,'0');
+ w.history.pushState({},'', '/c/b');ticks[0]();await flush();assert.equal(reports.at(-1).focus,'0');
+ console.log('Fresh selection passed: script autofocus ignored, trusted selection accepted, return stays closed, activation and route invalidate selection.');
+ dom.window.close();
+})().catch(e=>{console.error(e);process.exitCode=1});

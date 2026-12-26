@@ -1,0 +1,45 @@
+{
+  "release": "3.15",
+  "stage": 3,
+  "browser_bridge_protocol": 2,
+  "backend": {
+    "passed": 85,
+    "skipped": 1
+  },
+  "ui_check_scripts": 18,
+  "typescript": "passed",
+  "production_export": "passed",
+  "mobile_rendering": "passed with mocked API and event transport",
+  "adapter_validation": "accessible DOM fixtures, not live signed-in websites",
+  "coverage": [
+    "dictation versus voice conversation",
+    "PC-started dictation",
+    "transcription before one-shot submission",
+    "composer replacement",
+    "generation stop excluded",
+    "voice mute/end",
+    "Gemini speech input",
+    "WhatsApp pause/resume",
+    "unconfirmed click is not retried",
+    "target loss prevents subsequent send",
+    "original copy ID retained during tab switch",
+    "local finish saves despite unconfirmed website completion",
+    "delayed menu portals and file inputs",
+    "accessible labels without shortcut decorations",
+    "ambiguous menus use focus-based activation",
+    "unfocused Enter refused",
+    "element blur preserves context",
+    "actual window blur invalidates context",
+    "bounded observation schema and progress deadlines",
+    "attachment request creation failure is not reported as ready",
+    "failed request is not automatically retried",
+    "menu Escape observes closure"
+  ],
+  "actual_windows_audio": "not verified",
+  "signed_in_website_actions": "not verified",
+  "actual_android_keyboard_file_picker_and_audio_playback": "not verified",
+  "remaining_stages": [
+    4,
+    5
+  ]
+}

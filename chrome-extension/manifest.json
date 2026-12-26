@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "PC Assistant - Phone Attachments",
+  "version": "0.3.20",
+  "description": "Selected website voice actions, observable outcomes, and phone attachment menu control.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "nativeMessaging",
+    "storage"
+  ],
+  "action": {
+    "default_title": "PC Assistant website settings",
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ]
+}

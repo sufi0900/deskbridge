@@ -1,0 +1,17 @@
+{
+  "release": "3.16",
+  "stage": 4,
+  "backend": {
+    "passed": 85,
+    "skipped": 1
+  },
+  "ui_scripts": 19,
+  "typecheck": "passed",
+  "static_export": "passed",
+  "live_windows_android": "pending",
+  "limitations": [
+    "Website and audio fixtures use mocked transport",
+    "Attachment request polling interval is one second",
+    "Attachment size limit remains 20 MiB"
+  ]
+}

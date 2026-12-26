@@ -1,0 +1,16 @@
+{
+  "release": "3.13",
+  "stage": 1,
+  "browser_bridge_protocol": 2,
+  "backend": {
+    "passed": 72,
+    "skipped": 1
+  },
+  "ui_check_scripts": 15,
+  "typescript": "passed",
+  "production_export": "passed",
+  "mobile_rendering": "passed with mocked API and event transport",
+  "actual_windows_audio": "not verified",
+  "signed_in_website_actions": "not verified",
+  "actual_android_keyboard_and_file_picker": "not verified"
+}

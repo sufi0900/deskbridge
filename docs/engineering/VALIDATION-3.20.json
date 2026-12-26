@@ -1,0 +1,42 @@
+{
+  "release": "3.20",
+  "backend": {
+    "passed": 98,
+    "skipped": 1,
+    "command": "python3 -m pytest -q"
+  },
+  "ui": {
+    "checks": 20,
+    "status": "passed"
+  },
+  "build": {
+    "status": "passed",
+    "clean_static_output": true
+  },
+  "chromium_microphone": {
+    "status": "passed",
+    "source": "local website with fake microphone",
+    "verified": [
+      "nonzero meter levels",
+      "exact track mute and resume",
+      "stale generation rejection",
+      "zero MediaRecorder constructions"
+    ]
+  },
+  "mobile_browser": {
+    "status": "passed",
+    "transport": "mocked",
+    "viewport_checks": 4,
+    "runtime_errors": 0
+  },
+  "manual_acceptance": {
+    "status": "pending",
+    "checks": [
+      "Windows and AudioRelay",
+      "signed-in ChatGPT/Gemini/WhatsApp",
+      "two real Chrome profiles",
+      "physical Android phone",
+      "cloned audio pipelines"
+    ]
+  }
+}
