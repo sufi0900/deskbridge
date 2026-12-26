@@ -115,6 +115,18 @@ npm run build
 
 ---
 
+## Code Signing Policy
+
+Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org). *(Application pending — releases are unsigned until approval.)*
+
+- **Committers and reviewers:** [sufi0900](https://github.com/sufi0900)
+- **Approvers:** [sufi0900](https://github.com/sufi0900)
+- Only binaries built by GitHub Actions from this public repository are signed.
+
+**Privacy policy:** This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. The only automatic request is a read-only update check to the GitHub Releases API. Full policy: https://deskbridge-web.vercel.app/privacy
+
+---
+
 ## License
 
 MIT License — see [LICENSE](LICENSE).
