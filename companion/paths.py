@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 import sys
 
-APP_VERSION = '1.1.1'
+APP_VERSION = '1.1.2'
 GITHUB_REPO = 'sufi0900/deskbridge'
 
 
