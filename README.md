@@ -21,7 +21,7 @@ Control your Windows PC privately from your Android phone (or local browser) —
 
 ## Quick Start (Windows Installer — Recommended)
 
-1. Download **`DeskBridge-Setup-1.1.2.exe`** from the [Latest GitHub Release](https://github.com/sufi0900/deskbridge/releases/latest).
+1. Download **`DeskBridge-Setup-1.2.0.exe`** from the [Latest GitHub Release](https://github.com/sufi0900/deskbridge/releases/latest).
 2. Run the installer (no admin prompt required) and launch **DeskBridge**.
 3. In the **DeskBridge Control Panel** (or system tray icon):
    - Click **Open Dashboard** to open `http://127.0.0.1:8765` on your PC.
@@ -49,7 +49,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\Build-Installer.
 
 Outputs:
 - Portable app bundle: `dist\DeskBridge\DeskBridge.exe`
-- Windows installer: `installer\Output\DeskBridge-Setup-1.1.2.exe`
+- Windows installer: `installer\Output\DeskBridge-Setup-1.2.0.exe`
 
 ### Publishing Future Releases Automatically (GitHub Actions)
 Push any `v*.*.*` tag — or run the 1-command release helper — and GitHub Actions automatically builds `DeskBridge-Setup-<version>.exe`, generates `SHA256SUMS.txt`, and publishes the GitHub Release:
