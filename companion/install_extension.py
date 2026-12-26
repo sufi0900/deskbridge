@@ -31,11 +31,16 @@ def prepare_install(extension_id, project, data):
         key.write_text(secrets.token_urlsafe(48))
     config_path.write_text(json.dumps({'extension_id': extension_id, 'extension_ids': identities}))
     batch = root / 'chrome-native-host.cmd'
+    native_exe = project / 'DeskBridgeNativeHost.exe'
+    if native_exe.is_file():
+        cmd_line = '"' + str(native_exe) + '" %*\r\n'
+    else:
+        cmd_line = '"' + str(project / '.venv/Scripts/python.exe') + '" -m companion.native_host %*\r\n'
     batch.write_text('@echo off\r\nset "PC_ASSISTANT_DATA=' + str(root) + '"\r\ncd /d "' + str(project)
-                     + '"\r\n"' + str(project / '.venv/Scripts/python.exe') + '" -m companion.native_host %*\r\n', newline='')
+                     + '"\r\n' + cmd_line, newline='')
     manifest = root / 'chrome-native-host.json'
     manifest.write_text(json.dumps({'name': 'com.pcassistant.attachments',
-        'description': 'PC Assistant profile-aware attachment transport', 'path': str(batch),
+        'description': 'DeskBridge profile-aware attachment transport', 'path': str(batch),
         'type': 'stdio', 'allowed_origins': ['chrome-extension://' + identity + '/' for identity in identities]}))
     return manifest
 

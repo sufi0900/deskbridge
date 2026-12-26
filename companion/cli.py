@@ -1,10 +1,11 @@
 import argparse,json,os,urllib.request
 from pathlib import Path
+from .paths import default_data_dir
 p=argparse.ArgumentParser(description='Owner pairing commands — run on the PC')
 p.add_argument('command',choices=['code','pending','approve','devices','revoke','stop','grant','tools-on','tools-off'])
 p.add_argument('id',nargs='?')
 a=p.parse_args()
-root=Path(os.getenv('PC_ASSISTANT_DATA',str(Path.home()/'PC-Assistant-Data')))
+root=default_data_dir()
 key=(root/'owner.key').read_text().strip()
 path={'code':'code','pending':'requests','approve':'approve','devices':'devices','revoke':'revoke','stop':'stop','grant':'grant','tools-on':'tools-on','tools-off':'tools-off'}[a.command]
 body=None

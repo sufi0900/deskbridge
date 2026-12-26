@@ -48,7 +48,8 @@ def native_registration(data, project):
             or not (data / 'extension.key').is_file()):
         raise ValueError('Native registration is incomplete.')
     launcher = (data / 'chrome-native-host.cmd').read_text()
-    if str(project) not in launcher or str(project / '.venv/Scripts/python.exe') not in launcher:
+    valid_targets = (str(project / '.venv/Scripts/python.exe'), str(project / 'DeskBridgeNativeHost.exe'))
+    if str(project) not in launcher or not any(target in launcher for target in valid_targets):
         raise ValueError('Native launcher points to another project.')
 
 
@@ -129,12 +130,12 @@ def collect(project, data):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Read-only PC Assistant readiness checks.')
-    default_data = Path(os.getenv('LOCALAPPDATA', str(Path.home()))) / 'PC-Assistant-Data'
-    parser.add_argument('--data', type=Path, default=Path(os.getenv('PC_ASSISTANT_DATA', str(default_data))))
+    from .paths import default_data_dir, install_root
+    parser = argparse.ArgumentParser(description='Read-only DeskBridge readiness checks.')
+    parser.add_argument('--data', type=Path, default=default_data_dir())
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
-    report = collect(Path(__file__).resolve().parents[1], args.data)
+    report = collect(install_root(), args.data)
     for check in report['checks']:
         print(check['status'].upper() + ' ' + check['check'] + ': ' + check['message'])
     if args.output:

@@ -6,11 +6,11 @@ import struct
 import sys
 import urllib.request
 from .install_extension import extension_ids
+from .paths import default_data_dir
 
-DEFAULT_DATA=Path(os.getenv('LOCALAPPDATA',str(Path.home())))/'PC-Assistant-Data'
-ROOT=Path(os.getenv('PC_ASSISTANT_DATA',str(DEFAULT_DATA)))
+ROOT=default_data_dir()
 def main():
-    if os.name=='nt':
+    if os.name=='nt' and hasattr(sys.stdin,'fileno') and hasattr(sys.stdout,'fileno'):
         import msvcrt
         msvcrt.setmode(sys.stdin.fileno(),os.O_BINARY);msvcrt.setmode(sys.stdout.fileno(),os.O_BINARY)
     config=json.loads((ROOT/'chrome-extension.json').read_text())

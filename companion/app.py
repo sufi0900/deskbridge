@@ -11,6 +11,7 @@ from .audio_control import WindowsAudio
 from .extension_bridge import ExtensionBridge
 from .context_bridge import ContextBridge
 from .pc_tools import Files,WindowsApps,Browser,SCHEMAS,PendingFile
+from .paths import default_data_dir, resource_root
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -37,7 +38,7 @@ class Claim(Body):
 
 
 def create_app(data_dir=None, origins=None, input_backend=None):
-    root = Path(data_dir or os.getenv('PC_ASSISTANT_DATA', str(Path.home() / 'PC-Assistant-Data')))
+    root = Path(data_dir) if data_dir else default_data_dir()
     root.mkdir(parents=True, exist_ok=True)
     owner_file = root / 'owner.key'
     if not owner_file.exists():
@@ -421,6 +422,6 @@ def create_app(data_dir=None, origins=None, input_backend=None):
                 if task is not None:task.cancel()
             await asyncio.gather(*(task for task in (receiving,waking) if task is not None),return_exceptions=True)
             if control.owner==connection: control.stop()
-    static=Path(__file__).resolve().parent.parent/'apps/web/out'
+    static=resource_root()/'apps/web/out'
     if static.exists(): app.mount('/',StaticFiles(directory=static,html=True),name='dashboard')
     return app

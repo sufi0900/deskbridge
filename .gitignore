@@ -1,10 +1,16 @@
 # Python virtual environments & bytecode
 .venv/
+.build-venv/
 venv/
 __pycache__/
 *.py[cod]
 *$py.class
 .pytest_cache/
+
+# Packaging & installer build outputs
+build/
+dist/
+installer/Output/
 
 # Node / Next.js frontend dev artifacts (keep apps/web/out for zero-Node startup)
 apps/web/node_modules/

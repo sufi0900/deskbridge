@@ -10,97 +10,71 @@ Control your Windows PC privately from your Android phone (or local browser) —
 
 ## Features
 
+- **Windows Installer & System Tray App:** Double-click `DeskBridge-Setup.exe` — no Python install or PowerShell commands required. Includes a dark-theme Control Panel, system tray icon, optional auto-start on login, and built-in GitHub update checker.
 - **Secure Device Pairing:** Single-use 8-digit pairing codes (5-minute expiry), explicit PC approval, per-device tools permission, and instant revocation.
 - **Desktop Remote Control:** Touchpad/mouse gestures, keyboard input, and app window management.
 - **File Transfers & APK Handoff:** Browse approved folders, upload/download files, and transfer Android APKs (up to 256 MiB).
 - **Phone-to-PC Chrome Attachments (`chrome-extension/`):** Click "Add file" on supported PC websites (like ChatGPT) and choose **From phone** to pick a file directly from your Android gallery and attach it automatically.
 - **Direct Website Voice Controls:** Control website microphone capture, mute/unmute, finish, and cancel from your phone without creating duplicate local recordings.
-- **Zero-Node Runtime:** Includes the prebuilt web dashboard (`apps/web/out`), so end users only need Python 3.12 on Windows.
 
 ---
 
-## Requirements
+## Quick Start (Windows Installer — Recommended)
 
-- **Windows 10 / 11**
-- **Python 3.12** (with the Windows `py` launcher)
-- **Tailscale** (optional, for private HTTPS access from your phone)
-- **Google Chrome** (optional, for the website attachment & voice extension)
+1. Download **`DeskBridge-Setup-1.1.0.exe`** from the [Latest GitHub Release](https://github.com/sufi0900/deskbridge/releases/latest).
+2. Run the installer (no admin prompt required) and launch **DeskBridge**.
+3. In the **DeskBridge Control Panel** (or system tray icon):
+   - Click **Open Dashboard** to open `http://127.0.0.1:8765` on your PC.
+   - Click **Generate 8-Digit Code**, enter it in the dashboard, and click **Approve** (Tools permission is enabled automatically).
+4. **For Android phone access:**
+   - Install **Tailscale** on both your Windows PC and Android phone and sign in to the same account.
+   - Click **Setup Tailscale** in the DeskBridge Control Panel, then open your private `https://<your-pc>.ts.net` URL on your phone.
+5. **For Phone-to-PC Chrome Attachments (ChatGPT, Gemini, etc.):**
+   - Click **Register Chrome Extension** in the DeskBridge Control Panel.
+   - Load the `chrome-extension/` folder in `chrome://extensions` (Developer mode → Load unpacked), paste the 32-letter Extension ID, then click the DeskBridge toolbar icon on any website tab to enable it.
+
+*(Your paired devices and settings are stored separately in `%LOCALAPPDATA%\PC-Assistant-Data`, so future updates never wipe your pairings.)*
 
 ---
 
-## Quick Start (Windows)
+## Build the Windows Installer Yourself
 
-### 1. Clone or Download
+Requires **Windows 10/11**, **Python 3.12**, and **Inno Setup 6** (`winget install --id JRSoftware.InnoSetup --exact`):
+
 ```powershell
 git clone https://github.com/sufi0900/deskbridge.git
 cd deskbridge
+powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\Build-Installer.ps1
 ```
 
-### 2. Run One-Time Setup
-Creates a private `.venv` and a user-protected data folder at `%LOCALAPPDATA%\PC-Assistant-Data` (override anytime with `$env:PC_ASSISTANT_DATA`):
+Outputs:
+- Portable app bundle: `dist\DeskBridge\DeskBridge.exe`
+- Windows installer: `installer\Output\DeskBridge-Setup-1.1.0.exe`
+
+---
+
+## Run From Source (Developer Mode)
+
 ```powershell
+git clone https://github.com/sufi0900/deskbridge.git
+cd deskbridge
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Setup.ps1
-```
-
-### 3. Start DeskBridge
-```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Start.ps1
 ```
-Keep this window open (`Ctrl+C` stops it). Health check: `http://127.0.0.1:8765/api/health`.
 
-### 4. Pair Your Browser or Phone
-Open `http://127.0.0.1:8765` on your PC. In a second PowerShell window:
+Or launch the System Tray Control Panel directly from source:
+```powershell
+.\.venv\Scripts\python.exe -m companion.tray
+```
+
+Terminal owner commands remain supported via `Owner.ps1`:
 ```powershell
 .\Owner.ps1 code
-```
-Enter the 8-digit code on the dashboard and click **Request connection**, then approve it on your PC:
-```powershell
 .\Owner.ps1 pending
 .\Owner.ps1 approve REQUEST_ID
-```
-To enable file/app/website tools (required for phone-to-PC attachments) on a paired device:
-```powershell
 .\Owner.ps1 devices
 .\Owner.ps1 tools-on DEVICE_ID
-```
-
----
-
-## Connect Your Android Phone Privately (Tailscale)
-
-1. Install **Tailscale** on both your Windows PC and Android phone and sign in to the same account.
-2. On your PC, run:
-   ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\Enable-Private-Access.ps1
-   ```
-3. Restart `Start.ps1`, then open the printed `https://<your-pc>.ts.net` URL in Chrome on your Android phone.
-4. Generate a fresh pairing code with `.\Owner.ps1 code`, submit it on your phone, keep the **"Waiting for approval"** page open, and approve + enable tools on your PC (`.\Owner.ps1 approve <ID>` and `.\Owner.ps1 tools-on <ID>`).
-
----
-
-## Chrome Extension (Phone-to-PC Website Attachments & Voice)
-
-1. Open `chrome://extensions` in Google Chrome, enable **Developer mode**, click **Load unpacked**, and select `chrome-extension/`.
-2. Copy the 32-letter Extension ID shown on the card.
-3. Register the native messaging bridge for your Windows account:
-   ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\Install-Chrome-Bridge.ps1
-   ```
-4. Visit a website (e.g., ChatGPT), click the **DeskBridge** toolbar icon → **Enable this website**, and reload the tab.
-5. Verify local readiness anytime:
-   ```powershell
-   .\Test-Readiness.ps1
-   ```
-
----
-
-## Managing Devices
-
-```powershell
-.\Owner.ps1 devices              # List paired devices
-.\Owner.ps1 tools-on DEVICE_ID   # Grant file/app/attachment tools permission
-.\Owner.ps1 tools-off DEVICE_ID  # Revoke tools permission
-.\Owner.ps1 revoke DEVICE_ID     # Immediately revoke device access
+.\Owner.ps1 revoke DEVICE_ID
 ```
 
 ---
@@ -126,9 +100,10 @@ npm run build
 
 ## Project Structure
 
-- `companion/` — Python FastAPI backend, pairing/auth, native messaging host, input/app/file tools
+- `companion/` — Python FastAPI backend, pairing/auth, Windows tray app (`tray.py`), native messaging host, input/app/file tools
 - `apps/web/` — Next.js dashboard source and static export (`apps/web/out`)
 - `chrome-extension/` — Manifest V3 extension for opt-in website attachments & voice controls
+- `installer/` — PyInstaller spec (`deskbridge.spec`), Inno Setup script (`deskbridge.iss`), and build script (`Build-Installer.ps1`)
 - `tests/` — Automated backend and UI tests
 - `docs/` — Architecture notes, release history, and validation docs
 
